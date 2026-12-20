@@ -1,18 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    match /users/{userId}/{document=**} {
-      allow read, write: if signedIn() && request.auth.uid == userId;
-    }
-    match /workspaces/{workspaceId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
-      allow create: if signedIn() && request.auth.uid == request.resource.data.ownerUid;
-      allow update: if signedIn() && request.auth.uid in resource.data.memberUids;
-      match /{document=**} {
-        allow read, write: if signedIn() &&
-          get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.memberUids.hasAny([request.auth.uid]);
-      }
+    // RMD intentionally ships without client authentication.
+    // Deny direct client access until a trusted server-side data API is implemented.
+    // Cloud Functions / Admin SDK access is governed by server IAM, not these client rules.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
