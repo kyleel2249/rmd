@@ -1,35 +1,39 @@
-# RMD — Android-first Autonomous Marketing Intelligence
+# RMD — Native Android Autonomous Marketing Intelligence
 
-RMD is a native Android application. It is not a web app or a mobile web wrapper.
+RMD is a native Android application, not a web app or WebView wrapper.
 
 ## Architecture
 - **Android:** Kotlin, Jetpack Compose, Material 3, responsive bottom navigation.
-- **Firebase:** Authentication and Firestore data plane; Hosting provides a minimal project landing/config endpoint.
+- **Firebase:** Google Services Gradle plugin, Firestore and Analytics SDKs. No Firebase Authentication dependency or sign-in flow is included.
 - **Cloudflare Workers:** API edge, health/config and agent catalogue endpoints.
-- **CI:** GitHub Actions builds and verifies a debug APK on every Android source change and uploads it as an artifact.
+- **CI:** GitHub Actions builds and verifies a debug APK and uploads it as an artifact.
 
-## Build APK locally
+## Firebase Android configuration
+The Firebase Android app is registered as package `com.jprmda.ai`.
+The Firebase client configuration is stored in `app/google-services.json` and consumed by the Google Services Gradle plugin.
+
+The Firebase API key in this file is a client identifier, not a server credential. Restrict it in Google Cloud API key settings and enforce security with Firebase Rules. Never put service-account private keys or other server secrets in the Android app or Git.
+
+RMD deliberately does not include Firebase Authentication. Firestore client rules therefore deny all direct reads and writes. Add a trusted Cloudflare/server-side data API before enabling data access; server Admin SDK credentials must remain in server-side secrets.
+
+## Build APK
 Requires JDK 17 and Gradle 8.9+.
 ```bash
 gradle assembleDebug
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-## Firebase setup
-1. Create a Firebase project and enable Authentication and Cloud Firestore.
-2. Set Firestore rules with `firebase deploy --only firestore:rules`.
-3. Set Gradle properties `FIREBASE_API_KEY` and `FIREBASE_PROJECT_ID` only when implementing Firebase client initialization.
-4. Configure Firebase Hosting with `firebase deploy --only hosting`.
+## Firebase deployment
+```bash
+firebase deploy --only firestore:rules,hosting
+```
 
-No Firebase credentials, service-account keys or API secrets belong in Git.
-
-## Cloudflare setup
+## Cloudflare deployment
+Set the Worker project ID and allowed origin in `cloudflare/wrangler.toml`, then:
 ```bash
 cd cloudflare
-npx wrangler secret put FIREBASE_PROJECT_ID
 npx wrangler deploy
 ```
-Set `ALLOWED_ORIGIN` to the production app/API origin when applicable. Android native requests do not rely on browser CORS.
 
 ## Current scope
-The Android shell, mobile navigation, dashboard and deployment scaffolding are implemented. Cloudflare endpoints currently expose health, public configuration and agent catalogue metadata. Firebase rules are supplied, but Firebase project credentials, Auth screens, Firestore repositories, AI provider credentials, media generation and live social publishing still require configuration and implementation. Agent execution is not represented as live until those integrations are connected.
+The Android shell, mobile navigation, dashboard, Firebase SDK configuration and deployment scaffolding are present. Cloudflare currently exposes health, public configuration and agent catalogue metadata only. Live agent execution, AI provider integrations, content/media generation, campaign storage and social publishing are not yet implemented. No authentication or sign-in screens are included.
