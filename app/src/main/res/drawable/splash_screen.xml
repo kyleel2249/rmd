@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/rmd_navy"/>
+    <item android:drawable="@drawable/ic_rmd_splash" android:gravity="center"/>
+</layer-list>
