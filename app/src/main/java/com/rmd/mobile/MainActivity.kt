@@ -40,6 +40,7 @@ fun RmdApp() {
         TabItem("More", Icons.Default.Menu)
     )
     var selected by remember { mutableIntStateOf(0) }
+    var campaigns by remember { mutableStateOf(listOf("Welcome campaign", "Short-form video series")) }
     MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Ink, surface = Panel)) {
         Scaffold(
             containerColor = Ink,
@@ -47,8 +48,7 @@ fun RmdApp() {
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
                     tabs.forEachIndexed { index, tab ->
                         NavigationBarItem(
-                            selected = selected == index,
-                            onClick = { selected = index },
+                            selected = selected == index, onClick = { selected = index },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label, fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
@@ -61,74 +61,332 @@ fun RmdApp() {
                 }
             }
         ) { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(top = 22.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text("RMD", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
-                            Text("AUTONOMOUS MARKETING", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
-                        }
-                        Surface(shape = RoundedCornerShape(50), color = Panel) {
-                            IconButton(onClick = {}) { Icon(Icons.Default.NotificationsNone, "Notifications", tint = Color.White) }
-                        }
-                    }
-                }
-                item {
-                    Text(when(selected) { 1 -> "Your AI workforce"; 2 -> "Create something great"; 3 -> "Campaign command"; 4 -> "Workspace"; else -> "Good morning" },
-                        color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Text(when(selected) { 1 -> "36 specialist agents across 9 departments."; 2 -> "Turn ideas into high-performing content."; 3 -> "Plan, launch and optimize campaigns."; else -> "Your marketing operation at a glance." },
-                        color = Muted, fontSize = 13.sp)
-                }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.AutoAwesome, null, tint = Accent)
-                                Spacer(Modifier.width(8.dp))
-                                Text("RMD INTELLIGENCE", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.weight(1f))
-                                Surface(color = Color(0xFF183D35), shape = RoundedCornerShape(20.dp)) {
-                                    Text("READY", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF6DE0B1), fontSize = 9.sp)
-                                }
-                            }
-                            Text("Your AI marketing team, in your pocket.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("Coordinate research, creative production, publishing and performance from one mobile command center.", color = Muted, fontSize = 13.sp)
-                            Button(onClick = { selected = 1 }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                Text("Explore AI workforce")
-                                Spacer(Modifier.width(8.dp)); Icon(Icons.Default.ArrowForward, null)
-                            }
-                        }
-                    }
-                }
-                item { Text("OVERVIEW", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MetricCard("AI AGENTS", "36", "9 departments", Modifier.weight(1f))
-                        MetricCard("CAMPAIGNS", "0", "Ready to launch", Modifier.weight(1f))
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MetricCard("CONTENT", "0", "Assets created", Modifier.weight(1f))
-                        MetricCard("WORKFLOWS", "0", "Active automations", Modifier.weight(1f))
-                    }
-                }
-                item { Text("QUICK ACTIONS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionRow(Icons.Default.Movie, "Create UGC video", "Generate scripts and video concepts") { selected = 2 }
-                        ActionRow(Icons.Default.Groups, "Manage AI agents", "Assign tasks to specialist agents") { selected = 1 }
-                        ActionRow(Icons.Default.Campaign, "Start a campaign", "Build a multi-channel campaign") { selected = 3 }
-                    }
-                }
-                item {
-                    Text("RMD MOBILE • SECURE WORKSPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when (selected) {
+                    0 -> HomeTab(
+                        campaignCount = campaigns.size,
+                        onAgents = { selected = 1 }, onCreate = { selected = 2 }, onCampaigns = { selected = 3 }
+                    )
+                    1 -> AgentsTab()
+                    2 -> CreateTab(onSave = { name -> campaigns = campaigns + name; selected = 3 })
+                    3 -> CampaignsTab(campaigns = campaigns, onCreate = { selected = 2 })
+                    else -> MoreTab()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TabHeader(eyebrow: String, title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(eyebrow.uppercase(), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text(title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun HomeTab(campaignCount: Int, onAgents: () -> Unit, onCreate: () -> Unit, onCampaigns: () -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("RMD", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    Text("AUTONOMOUS MARKETING", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+                }
+                Icon(Icons.Default.NotificationsNone, "Notifications", tint = Color.White)
+            }
+        }
+        item { TabHeader("Command center", "Good morning.", "Your marketing operation at a glance.") }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("RMD INTELLIGENCE", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("A coordinated AI marketing workforce.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Research, plan, create and measure campaigns from one mobile workspace.", color = Muted, fontSize = 13.sp)
+                    Button(onClick = onAgents, modifier = Modifier.fillMaxWidth()) { Text("Explore the workforce") }
+                }
+            }
+        }
+        item { Text("WORKSPACE OVERVIEW", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("AI AGENTS", "36", "9 departments", Modifier.weight(1f))
+                MetricCard("CAMPAIGNS", campaignCount.toString(), "In your workspace", Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("CONTENT", "0", "Assets created", Modifier.weight(1f))
+                MetricCard("AUTOMATIONS", "0", "Active workflows", Modifier.weight(1f))
+            }
+        }
+        item { Text("QUICK ACTIONS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionRow(Icons.Default.Movie, "Create content", "Prepare a content brief") { onCreate() }
+                ActionRow(Icons.Default.Campaign, "Build a campaign", "Organize a new campaign") { onCampaigns() }
+                ActionRow(Icons.Default.Groups, "Meet your agents", "Browse all specialist roles") { onAgents() }
+            }
+        }
+    }
+}
+
+private data class AgentItem(val name: String, val role: String, val team: String)
+
+private val agentRoster = listOf(
+    AgentItem("Atlas", "Audience intelligence", "Research"), AgentItem("Scout", "Competitor research", "Research"),
+    AgentItem("Pulse", "Trend discovery", "Research"), AgentItem("Signal", "Customer insights", "Research"),
+    AgentItem("Vega", "Go-to-market planning", "Strategy"), AgentItem("Northstar", "Brand positioning", "Strategy"),
+    AgentItem("Vector", "Channel strategy", "Strategy"), AgentItem("Sage", "Campaign planning", "Strategy"),
+    AgentItem("Nova", "Visual concepts", "Creative"), AgentItem("Pixel", "Design direction", "Creative"),
+    AgentItem("Frame", "Video concepts", "Creative"), AgentItem("Muse", "UGC concepts", "Creative"),
+    AgentItem("Quill", "Long-form copy", "Copywriting"), AgentItem("Echo", "Social captions", "Copywriting"),
+    AgentItem("Hook", "Hooks and headlines", "Copywriting"), AgentItem("Script", "Video scripts", "Copywriting"),
+    AgentItem("Orbit", "Publishing plans", "Social"), AgentItem("Relay", "Content calendar", "Social"),
+    AgentItem("Trend", "Platform trends", "Social"), AgentItem("Channel", "Channel coordination", "Social"),
+    AgentItem("Reply", "Comment response drafts", "Engagement"), AgentItem("Care", "Community support", "Engagement"),
+    AgentItem("Voice", "Brand voice consistency", "Engagement"), AgentItem("Watch", "Conversation monitoring", "Engagement"),
+    AgentItem("Metric", "Performance reporting", "Analytics"), AgentItem("Trace", "Attribution analysis", "Analytics"),
+    AgentItem("Scope", "Audience performance", "Analytics"), AgentItem("Ledger", "KPI tracking", "Analytics"),
+    AgentItem("Apex", "Creative testing", "Optimization"), AgentItem("Lift", "Conversion optimization", "Optimization"),
+    AgentItem("Tuner", "Budget insights", "Optimization"), AgentItem("Refine", "Iteration recommendations", "Optimization"),
+    AgentItem("Pilot", "Workflow coordination", "Operations"), AgentItem("Queue", "Task orchestration", "Operations"),
+    AgentItem("Guard", "Quality review", "Operations"), AgentItem("Archive", "Asset records", "Operations")
+)
+
+@Composable
+private fun AgentsTab() {
+    var query by remember { mutableStateOf("") }
+    var team by remember { mutableStateOf("All") }
+    val filtered = agentRoster.filter {
+        (team == "All" || it.team == team) &&
+            (query.isBlank() || it.name.contains(query, true) || it.role.contains(query, true) || it.team.contains(query, true))
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        item { TabHeader("36 specialist roles", "AI workforce", "Browse the nine specialist departments.") }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search agents and skills", color = Muted) },
+                leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) }, singleLine = true
+            )
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("All", "Research", "Strategy", "Creative", "Copywriting", "Social", "Engagement", "Analytics", "Optimization", "Operations").chunked(3).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        group.forEach { name ->
+                            FilterChip(selected = team == name, onClick = { team = name }, label = { Text(name, fontSize = 10.sp) })
+                        }
+                    }
+                }
+            }
+        }
+        item { Text(filtered.size.toString() + " AGENTS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        items(filtered) { agent ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
+                        Text(agent.name.take(1), Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Accent, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(agent.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(agent.role, color = Muted, fontSize = 11.sp)
+                        Text(agent.team.uppercase(), color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreateTab(onSave: (String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var format by remember { mutableStateOf("Short-form video") }
+    var channel by remember { mutableStateOf("Instagram") }
+    var objective by remember { mutableStateOf("Brand awareness") }
+    var prepared by remember { mutableStateOf(false) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item { TabHeader("Content studio", "Create", "Build a structured brief for your next asset.") }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("WHAT ARE YOU PROMOTING?", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = title, onValueChange = { title = it; prepared = false }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Product, service or idea") }, singleLine = true)
+                    Text("FORMAT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    listOf("Short-form video", "Social post", "Ad creative").forEach {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = format == it, onClick = { format = it; prepared = false })
+                            Text(it, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                    Text("CHANNEL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    listOf("Instagram", "TikTok", "YouTube", "Facebook").forEach {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = channel == it, onClick = { channel = it; prepared = false })
+                            Text(it, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                    Text("OBJECTIVE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    listOf("Brand awareness", "Generate leads", "Drive sales").forEach {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = objective == it, onClick = { objective = it; prepared = false })
+                            Text(it, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                    Button(onClick = { prepared = title.isNotBlank() }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Description, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Prepare brief")
+                    }
+                }
+            }
+        }
+        if (prepared) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = PanelAlt), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("BRIEF PREVIEW", color = Good, fontWeight = FontWeight.Bold)
+                        Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(format + " • " + channel + " • " + objective, color = Muted, fontSize = 12.sp)
+                        Text("This is a local brief preview. AI generation and publishing are not connected yet.", color = Muted, fontSize = 11.sp)
+                        OutlinedButton(onClick = { onSave(title) }, modifier = Modifier.fillMaxWidth()) { Text("Add to campaigns") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampaignsTab(campaigns: List<String>, onCreate: () -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    TabHeader("Plan and organize", "Campaigns", "Track campaign briefs and their current stage.")
+                }
+                IconButton(onClick = onCreate) { Icon(Icons.Default.Add, "New campaign", tint = Accent) }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(17.dp)) {
+                    Text("CAMPAIGN BRIEFS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(campaigns.size.toString(), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text("Saved in this app session", color = Muted, fontSize = 11.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("Create campaign brief") }
+                }
+            }
+        }
+        item { Text("YOUR CAMPAIGNS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        if (campaigns.isEmpty()) {
+            item { Text("No campaigns yet. Create a brief to get started.", color = Muted) }
+        } else {
+            items(campaigns.reversed()) { campaign ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(campaign, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("DRAFT • Not published", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Campaign execution and channel publishing are not connected.", color = Muted, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreTab() {
+    var notifications by remember { mutableStateOf(true) }
+    var compact by remember { mutableStateOf(false) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        item { TabHeader("Workspace controls", "More", "Preferences, app information and connected services.") }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("RMD WORKSPACE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("RMD Mobile", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Version 1.0.0 • Native Android", color = Muted, fontSize = 12.sp)
+                    Text("Firebase project: jp-rmda", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        item { Text("PREFERENCES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Notifications", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Notification preference", color = Muted, fontSize = 10.sp)
+                        }
+                        Switch(checked = notifications, onCheckedChange = { notifications = it })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Compact cards", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Denser workspace layout", color = Muted, fontSize = 10.sp)
+                        }
+                        Switch(checked = compact, onCheckedChange = { compact = it })
+                    }
+                }
+            }
+        }
+        item { Text("SERVICE STATUS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                ServiceStatus("Cloud backend", "Not connected", "API endpoint configuration required")
+                ServiceStatus("AI providers", "Not configured", "Provider credentials and orchestration required")
+                ServiceStatus("Social integrations", "Not connected", "Platform integrations require backend setup")
+                ServiceStatus("Workspace data", "Restricted", "Server-side data API is not configured")
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("ABOUT RMD", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Agent execution, AI content generation, social publishing and live analytics are not yet connected. This screen reports those limitations rather than presenting them as active services.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceStatus(title: String, status: String, detail: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(status, color = Muted, fontSize = 10.sp)
+            }
+            Text(detail, color = Muted, fontSize = 10.sp)
         }
     }
 }
