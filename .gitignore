@@ -1,7 +1,7 @@
-node_modules
-.next
-out
-.env*
-!.env.example
-.DS_Store
-*.log
+.gradle/
+build/
+**/build/
+local.properties
+google-services.json
+.env
+node_modules/
