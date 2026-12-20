@@ -17,15 +17,23 @@ The Firebase API key in this file is a client identifier, not a server credentia
 RMD deliberately does not include Firebase Authentication. Firestore client rules therefore deny all direct reads and writes. Add a trusted Cloudflare/server-side data API before enabling data access; server Admin SDK credentials must remain in server-side secrets.
 
 ## Build APK
-Requires JDK 17 and Gradle 8.9+.
+Requires JDK 17 and Gradle 8.14.3 (the version CI pins).
 ```bash
 gradle assembleDebug
+# optional: enable the in-app backend connection check
+gradle assembleDebug -PrmdApiBase=https://rmd-api.<your-subdomain>.workers.dev
 ```
+Without `rmdApiBase` the More tab reports the backend as "Not configured".
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Firebase deployment
 ```bash
 firebase deploy --only firestore:rules,hosting
+```
+
+## Worker checks
+```bash
+cd cloudflare && npm ci && npm run typecheck && npm test
 ```
 
 ## Cloudflare deployment

@@ -1,6 +1,8 @@
 package com.jprmda.ai
 
+import android.content.Context
 import android.os.Bundle
+import java.util.Calendar
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -12,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,6 +26,44 @@ private val Ink = Color(0xFF101322)
 private val Panel = Color(0xFF1B2033)
 private val Accent = Color(0xFF8B7CFF)
 private val Muted = Color(0xFF9CA3B8)
+
+private val LocalCompact = compositionLocalOf { false }
+@Composable
+private fun cardPad(normal: Int): androidx.compose.ui.unit.Dp = if (LocalCompact.current) (normal * 0.65f).dp else normal.dp
+
+private const val PREFS = "rmd_prefs"
+
+private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    in 5..11 -> "Good morning."
+    in 12..17 -> "Good afternoon."
+    else -> "Good evening."
+}
+
+sealed interface BackendState {
+    data object NotConfigured : BackendState
+    data object Checking : BackendState
+    data object Connected : BackendState
+    data class Unreachable(val reason: String) : BackendState
+}
+
+private val httpClient = okhttp3.OkHttpClient.Builder()
+    .callTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+    .build()
+
+private suspend fun checkBackend(): BackendState {
+    val base = BuildConfig.RMD_API_BASE.trim().trimEnd('/')
+    if (base.isEmpty()) return BackendState.NotConfigured
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val req = okhttp3.Request.Builder().url("$base/health").build()
+            httpClient.newCall(req).execute().use { r ->
+                if (r.isSuccessful) BackendState.Connected else BackendState.Unreachable("HTTP ${r.code}")
+            }
+        } catch (e: Exception) {
+            BackendState.Unreachable(e.javaClass.simpleName)
+        }
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,7 +82,13 @@ fun RmdApp() {
         TabItem("More", Icons.Default.Menu)
     )
     var selected by remember { mutableIntStateOf(0) }
-    var campaigns by remember { mutableStateOf(listOf("Welcome campaign", "Short-form video series")) }
+    val prefs = LocalContext.current.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    var campaigns by remember { mutableStateOf(prefs.getString("campaigns", null)?.split('\u001F')?.filter { it.isNotBlank() } ?: listOf("Welcome campaign", "Short-form video series")) }
+    var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
+    var compact by remember { mutableStateOf(prefs.getBoolean("compact", false)) }
+    var backend by remember { mutableStateOf<BackendState>(BackendState.Checking) }
+    LaunchedEffect(backend) { if (backend == BackendState.Checking) backend = checkBackend() }
+    CompositionLocalProvider(LocalCompact provides compact) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Ink, surface = Panel)) {
         Scaffold(
             containerColor = Ink,
@@ -66,15 +113,26 @@ fun RmdApp() {
                 when (selected) {
                     0 -> HomeTab(
                         campaignCount = campaigns.size,
-                        onAgents = { selected = 1 }, onCreate = { selected = 2 }, onCampaigns = { selected = 3 }
+                        onAgents = { selected = 1 }, onCreate = { selected = 2 }, onCampaigns = { selected = 3 },
+                        onNotifications = { selected = 4 }
                     )
                     1 -> AgentsTab()
-                    2 -> CreateTab(onSave = { name -> campaigns = campaigns + name; selected = 3 })
+                    2 -> CreateTab(onSave = { name ->
+                        campaigns = campaigns + name
+                        prefs.edit().putString("campaigns", campaigns.joinToString("\u001F")).apply()
+                        selected = 3
+                    })
                     3 -> CampaignsTab(campaigns = campaigns, onCreate = { selected = 2 })
-                    else -> MoreTab()
+                    else -> MoreTab(
+                        notifications = notifications, compact = compact, backend = backend,
+                        onNotifications = { notifications = it; prefs.edit().putBoolean("notifications", it).apply() },
+                        onCompact = { compact = it; prefs.edit().putBoolean("compact", it).apply() },
+                        onRetry = { backend = BackendState.Checking }
+                    )
                 }
             }
         }
+    }
     }
 }
 
@@ -88,7 +146,7 @@ private fun TabHeader(eyebrow: String, title: String, subtitle: String) {
 }
 
 @Composable
-private fun HomeTab(campaignCount: Int, onAgents: () -> Unit, onCreate: () -> Unit, onCampaigns: () -> Unit) {
+private fun HomeTab(campaignCount: Int, onAgents: () -> Unit, onCreate: () -> Unit, onCampaigns: () -> Unit, onNotifications: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp),
@@ -100,10 +158,10 @@ private fun HomeTab(campaignCount: Int, onAgents: () -> Unit, onCreate: () -> Un
                     Text("RMD", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
                     Text("AUTONOMOUS MARKETING", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
                 }
-                Icon(Icons.Default.NotificationsNone, "Notifications", tint = Color.White)
+                IconButton(onClick = onNotifications) { Icon(Icons.Default.NotificationsNone, "Notification settings", tint = Color.White) }
             }
         }
-        item { TabHeader("Command center", "Good morning.", "Your marketing operation at a glance.") }
+        item { TabHeader("Command center", greeting(), "Your marketing operation at a glance.") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -196,7 +254,7 @@ private fun AgentsTab() {
         item { Text(filtered.size.toString() + " AGENTS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
         items(filtered) { agent ->
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(cardPad(14)), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
                         Text(agent.name.take(1), Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Accent, fontWeight = FontWeight.Bold)
                     }
@@ -307,7 +365,7 @@ private fun CampaignsTab(campaigns: List<String>, onCreate: () -> Unit) {
         } else {
             items(campaigns.reversed()) { campaign ->
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.padding(cardPad(15)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(campaign, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text("DRAFT • Not published", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text("Campaign execution and channel publishing are not connected.", color = Muted, fontSize = 11.sp)
@@ -319,9 +377,10 @@ private fun CampaignsTab(campaigns: List<String>, onCreate: () -> Unit) {
 }
 
 @Composable
-private fun MoreTab() {
-    var notifications by remember { mutableStateOf(true) }
-    var compact by remember { mutableStateOf(false) }
+private fun MoreTab(
+    notifications: Boolean, compact: Boolean, backend: BackendState,
+    onNotifications: (Boolean) -> Unit, onCompact: (Boolean) -> Unit, onRetry: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
@@ -333,7 +392,7 @@ private fun MoreTab() {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("RMD WORKSPACE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text("RMD Mobile", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("Version 1.0.0 • Native Android", color = Muted, fontSize = 12.sp)
+                    Text("Version ${BuildConfig.VERSION_NAME} • Native Android", color = Muted, fontSize = 12.sp)
                     Text("Firebase project: jp-rmda", color = Muted, fontSize = 11.sp)
                 }
             }
@@ -345,16 +404,16 @@ private fun MoreTab() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Notifications", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Notification preference", color = Muted, fontSize = 10.sp)
+                            Text("Preference saved on this device. Push delivery is not connected yet.", color = Muted, fontSize = 10.sp)
                         }
-                        Switch(checked = notifications, onCheckedChange = { notifications = it })
+                        Switch(checked = notifications, onCheckedChange = onNotifications)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Compact cards", color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text("Denser workspace layout", color = Muted, fontSize = 10.sp)
                         }
-                        Switch(checked = compact, onCheckedChange = { compact = it })
+                        Switch(checked = compact, onCheckedChange = onCompact)
                     }
                 }
             }
@@ -362,7 +421,15 @@ private fun MoreTab() {
         item { Text("SERVICE STATUS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                ServiceStatus("Cloud backend", "Not connected", "API endpoint configuration required")
+                when (backend) {
+                    BackendState.NotConfigured -> ServiceStatus("Cloud backend", "Not configured", "Set rmdApiBase at build time to enable the connection check")
+                    BackendState.Checking -> ServiceStatus("Cloud backend", "Checking…", BuildConfig.RMD_API_BASE)
+                    BackendState.Connected -> ServiceStatus("Cloud backend", "Connected", BuildConfig.RMD_API_BASE)
+                    is BackendState.Unreachable -> {
+                        ServiceStatus("Cloud backend", "Unreachable", backend.reason + " • " + BuildConfig.RMD_API_BASE)
+                        OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Retry connection check") }
+                    }
+                }
                 ServiceStatus("AI providers", "Not configured", "Provider credentials and orchestration required")
                 ServiceStatus("Social integrations", "Not connected", "Platform integrations require backend setup")
                 ServiceStatus("Workspace data", "Restricted", "Server-side data API is not configured")
@@ -382,7 +449,7 @@ private fun MoreTab() {
 @Composable
 private fun ServiceStatus(title: String, status: String, detail: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.fillMaxWidth().padding(cardPad(14)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(status, color = Muted, fontSize = 10.sp)
@@ -395,7 +462,7 @@ private fun ServiceStatus(title: String, status: String, detail: String) {
 @Composable
 fun MetricCard(title: String, value: String, detail: String, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.padding(cardPad(15)), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text(value, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
             Text(detail, color = Muted, fontSize = 10.sp)
@@ -406,7 +473,7 @@ fun MetricCard(title: String, value: String, detail: String, modifier: Modifier 
 @Composable
 fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(cardPad(15)), verticalAlignment = Alignment.CenterVertically) {
             Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
                 Icon(icon, null, tint = Accent, modifier = Modifier.padding(11.dp))
             }

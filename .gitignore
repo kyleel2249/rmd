@@ -2,6 +2,5 @@
 build/
 **/build/
 local.properties
-google-services.json
 .env
 node_modules/
