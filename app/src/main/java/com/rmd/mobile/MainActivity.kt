@@ -261,9 +261,9 @@ private fun CreateTab(onSave: (String) -> Unit) {
         }
         if (prepared) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = PanelAlt), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("BRIEF PREVIEW", color = Good, fontWeight = FontWeight.Bold)
+                        Text("BRIEF PREVIEW", color = Accent, fontWeight = FontWeight.Bold)
                         Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text(format + " • " + channel + " • " + objective, color = Muted, fontSize = 12.sp)
                         Text("This is a local brief preview. AI generation and publishing are not connected yet.", color = Muted, fontSize = 11.sp)
