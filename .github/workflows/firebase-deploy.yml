@@ -1,0 +1,41 @@
+name: RMD Firebase deploy (manual)
+# Deploys Firestore rules/indexes and Hosting. Manual only.
+# Requires the GitHub environment "production" to hold the secret
+# FIREBASE_SERVICE_ACCOUNT: the JSON key of a service account for project jp-rmda
+# with roles "Firebase Rules Admin", "Cloud Datastore Index Admin" and "Firebase Hosting Admin".
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "firebase --only targets"
+        default: "firestore:rules,firestore:indexes,hosting"
+permissions:
+  contents: read
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Write credentials
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$SA" || { echo "FIREBASE_SERVICE_ACCOUNT is not set"; exit 1; }
+          umask 077
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Deploy
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: npx --yes firebase-tools@latest deploy --project jp-rmda --only "$TARGETS" --non-interactive
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

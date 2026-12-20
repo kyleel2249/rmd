@@ -27,6 +27,7 @@ Without `rmdApiBase` the More tab reports the backend as "Not configured".
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 ## Firebase deployment
+Manual workflow: Actions → "RMD Firebase deploy (manual)" (needs the `FIREBASE_SERVICE_ACCOUNT` secret in the `production` environment; untested until you add it). Or locally:
 ```bash
 firebase deploy --only firestore:rules,hosting
 ```
