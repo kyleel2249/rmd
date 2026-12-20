@@ -1,4 +1,4 @@
-package com.rmd.mobile
+package com.jprmda.ai
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
