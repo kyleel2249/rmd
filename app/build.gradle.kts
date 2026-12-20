@@ -13,8 +13,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "RMD_API_BASE", "\"https://api.rmd.example\"")
-        buildConfigField("String", "FIREBASE_API_KEY", "\"\${providers.gradleProperty("FIREBASE_API_KEY").orElse("").get()}\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"\${providers.gradleProperty("FIREBASE_PROJECT_ID").orElse("").get()}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"\\\"\\\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"\\\"\\\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
