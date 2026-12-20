@@ -2,6 +2,7 @@ name = "rmd-api"
 main = "worker/src/index.ts"
 compatibility_date = "2026-12-20"
 workers_dev = true
+
 [vars]
-FIREBASE_PROJECT_ID = "REPLACE_WITH_FIREBASE_PROJECT_ID"
+FIREBASE_PROJECT_ID = "jp-rmda"
 ALLOWED_ORIGIN = "*"
