@@ -21,7 +21,7 @@ Requires JDK 17 and Gradle 8.14.3 (the version CI pins).
 ```bash
 gradle assembleDebug
 # optional: enable the in-app backend connection check
-gradle assembleDebug -PrmdApiBase=https://rmd-api.<your-subdomain>.workers.dev
+gradle assembleDebug -PrmdApiBase=https://rmd.<your-subdomain>.workers.dev
 ```
 Without `rmdApiBase` the More tab reports the backend as "Not configured".
 APK: `app/build/outputs/apk/debug/app-debug.apk`

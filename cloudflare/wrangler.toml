@@ -1,4 +1,4 @@
-name = "rmd-api"
+name = "rmd"
 main = "worker/src/index.ts"
 compatibility_date = "2026-12-20"
 workers_dev = true
