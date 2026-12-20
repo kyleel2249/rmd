@@ -6,6 +6,11 @@ import java.util.Calendar
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,7 +47,7 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 sealed interface BackendState {
     data object NotConfigured : BackendState
     data object Checking : BackendState
-    data object Connected : BackendState
+    data class Connected(val aiReady: Boolean) : BackendState
     data class Unreachable(val reason: String) : BackendState
 }
 
@@ -57,10 +62,41 @@ private suspend fun checkBackend(): BackendState {
         try {
             val req = okhttp3.Request.Builder().url("$base/health").build()
             httpClient.newCall(req).execute().use { r ->
-                if (r.isSuccessful) BackendState.Connected else BackendState.Unreachable("HTTP ${r.code}")
+                if (r.isSuccessful) {
+                    val ai = try { org.json.JSONObject(r.body?.string().orEmpty()).optBoolean("ai", false) } catch (e: Exception) { false }
+                    BackendState.Connected(ai)
+                } else BackendState.Unreachable("HTTP ${r.code}")
             }
         } catch (e: Exception) {
             BackendState.Unreachable(e.javaClass.simpleName)
+        }
+    }
+}
+
+data class AgentResult(val output: String?, val error: String?)
+
+private val aiClient = okhttp3.OkHttpClient.Builder()
+    .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+    .build()
+
+/** Runs an agent through the RMD Worker, which forwards to OpenRouter. The OpenRouter key never lives in the app. */
+private suspend fun runAgent(agent: String, task: String): AgentResult {
+    val base = BuildConfig.RMD_API_BASE.trim().trimEnd('/')
+    if (base.isEmpty()) return AgentResult(null, "Backend not configured. Build with -PrmdApiBase=<worker URL>.")
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val payload = org.json.JSONObject().put("agent", agent).put("task", task).toString()
+            val builder = okhttp3.Request.Builder().url("$base/v1/agents/run")
+                .post(payload.toRequestBody("application/json".toMediaType()))
+            if (BuildConfig.RMD_CLIENT_KEY.isNotEmpty()) builder.header("x-rmd-client-key", BuildConfig.RMD_CLIENT_KEY)
+            aiClient.newCall(builder.build()).execute().use { r ->
+                val body = r.body?.string().orEmpty()
+                val json = try { org.json.JSONObject(body) } catch (e: Exception) { org.json.JSONObject() }
+                if (r.isSuccessful) AgentResult(json.optString("output").ifBlank { null }, if (json.optString("output").isBlank()) "Empty response" else null)
+                else AgentResult(null, json.optString("error", "HTTP ${r.code}"))
+            }
+        } catch (e: Exception) {
+            AgentResult(null, "Network error: ${e.javaClass.simpleName}")
         }
     }
 }
@@ -223,6 +259,8 @@ private val agentRoster = listOf(
 private fun AgentsTab() {
     var query by remember { mutableStateOf("") }
     var team by remember { mutableStateOf("All") }
+    var picked by remember { mutableStateOf<AgentItem?>(null) }
+    picked?.let { AgentRunDialog(it, onClose = { picked = null }) }
     val filtered = agentRoster.filter {
         (team == "All" || it.team == team) &&
             (query.isBlank() || it.name.contains(query, true) || it.role.contains(query, true) || it.team.contains(query, true))
@@ -253,7 +291,7 @@ private fun AgentsTab() {
         }
         item { Text(filtered.size.toString() + " AGENTS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
         items(filtered) { agent ->
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+            Card(onClick = { picked = agent }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
                 Row(Modifier.fillMaxWidth().padding(cardPad(14)), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
                         Text(agent.name.take(1), Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Accent, fontWeight = FontWeight.Bold)
@@ -271,12 +309,45 @@ private fun AgentsTab() {
 }
 
 @Composable
+private fun AgentRunDialog(agent: AgentItem, onClose: () -> Unit) {
+    var task by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<AgentResult?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(agent.name + " • " + agent.role) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = task, onValueChange = { task = it.take(2000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Task for " + agent.name) })
+                if (running) CircularProgressIndicator()
+                result?.let { r ->
+                    if (r.error != null) Text(r.error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    else Text(r.output.orEmpty(), fontSize = 13.sp)
+                }
+                Text("Runs through OpenRouter via the RMD backend. Output is a draft; nothing is published.", color = Muted, fontSize = 10.sp)
+            }
+        },
+        confirmButton = {
+            Button(enabled = task.isNotBlank() && !running, onClick = {
+                running = true; result = null
+                scope.launch { result = runAgent(agent.name, task.trim()); running = false }
+            }) { Text("Run agent") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Close") } }
+    )
+}
+
+@Composable
 private fun CreateTab(onSave: (String) -> Unit) {
     var title by remember { mutableStateOf("") }
     var format by remember { mutableStateOf("Short-form video") }
     var channel by remember { mutableStateOf("Instagram") }
     var objective by remember { mutableStateOf("Brand awareness") }
     var prepared by remember { mutableStateOf(false) }
+    var drafting by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<AgentResult?>(null) }
+    val scope = rememberCoroutineScope()
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
@@ -309,7 +380,7 @@ private fun CreateTab(onSave: (String) -> Unit) {
                             Text(it, color = Color.White, fontSize = 13.sp)
                         }
                     }
-                    Button(onClick = { prepared = title.isNotBlank() }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { prepared = title.isNotBlank(); draft = null }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Description, null)
                         Spacer(Modifier.width(8.dp))
                         Text("Prepare brief")
@@ -325,6 +396,17 @@ private fun CreateTab(onSave: (String) -> Unit) {
                         Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text(format + " • " + channel + " • " + objective, color = Muted, fontSize = 12.sp)
                         Text("This is a local brief preview. AI generation and publishing are not connected yet.", color = Muted, fontSize = 11.sp)
+                        Button(enabled = !drafting, modifier = Modifier.fillMaxWidth(), onClick = {
+                            drafting = true; draft = null
+                            scope.launch {
+                                draft = runAgent("Quill", "Write a " + format + " draft for " + channel + ". Objective: " + objective + ". Promoting: " + title + ".")
+                                drafting = false
+                            }
+                        }) { Text(if (drafting) "Drafting…" else "Draft copy with AI agent") }
+                        draft?.let { d ->
+                            if (d.error != null) Text(d.error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            else Text(d.output.orEmpty(), color = Color.White, fontSize = 13.sp)
+                        }
                         OutlinedButton(onClick = { onSave(title) }, modifier = Modifier.fillMaxWidth()) { Text("Add to campaigns") }
                     }
                 }
@@ -424,13 +506,14 @@ private fun MoreTab(
                 when (backend) {
                     BackendState.NotConfigured -> ServiceStatus("Cloud backend", "Not configured", "Set rmdApiBase at build time to enable the connection check")
                     BackendState.Checking -> ServiceStatus("Cloud backend", "Checking…", BuildConfig.RMD_API_BASE)
-                    BackendState.Connected -> ServiceStatus("Cloud backend", "Connected", BuildConfig.RMD_API_BASE)
+                    is BackendState.Connected -> ServiceStatus("Cloud backend", "Connected", BuildConfig.RMD_API_BASE)
                     is BackendState.Unreachable -> {
                         ServiceStatus("Cloud backend", "Unreachable", backend.reason + " • " + BuildConfig.RMD_API_BASE)
                         OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Retry connection check") }
                     }
                 }
-                ServiceStatus("AI providers", "Not configured", "Provider credentials and orchestration required")
+                if (backend is BackendState.Connected && backend.aiReady) ServiceStatus("AI providers", "OpenRouter connected", "Agents run through the RMD backend")
+                else ServiceStatus("AI providers", "Not configured", "Set the OPENROUTER_API_KEY secret on the Worker")
                 ServiceStatus("Social integrations", "Not connected", "Platform integrations require backend setup")
                 ServiceStatus("Workspace data", "Restricted", "Server-side data API is not configured")
             }

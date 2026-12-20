@@ -16,6 +16,9 @@ android {
         // Set with -PrmdApiBase=https://your-worker.workers.dev (or in ~/.gradle/gradle.properties). Empty disables the backend check.
         val apiBase = (project.findProperty("rmdApiBase") as String?)?.trim().orEmpty()
         buildConfigField("String", "RMD_API_BASE", "\"$apiBase\"")
+        // Optional shared client key (must match the Worker's RMD_CLIENT_KEY secret). Not a substitute for real auth.
+        val clientKey = (project.findProperty("rmdClientKey") as String?)?.trim().orEmpty()
+        buildConfigField("String", "RMD_CLIENT_KEY", "\"$clientKey\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

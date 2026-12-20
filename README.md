@@ -31,6 +31,17 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 firebase deploy --only firestore:rules,hosting
 ```
 
+## AI agents via OpenRouter
+All 36 agents run through the Cloudflare Worker (`POST /v1/agents/run`), which forwards to OpenRouter. The OpenRouter key is a Worker secret and is never in the Android app or Git.
+```bash
+cd cloudflare
+npx wrangler secret put OPENROUTER_API_KEY
+npx wrangler secret put RMD_CLIENT_KEY   # optional shared key
+npx wrangler deploy
+```
+Build the app against it: `gradle assembleDebug -PrmdApiBase=https://<worker-url> [-PrmdClientKey=<same key>]`. Set `OPENROUTER_MODEL` in `wrangler.toml` (default `openrouter/auto`).
+Limits: task capped at 4000 chars, output at 900 tokens, agent names allow-listed server-side. A client key embedded in an APK can be extracted; add a Cloudflare rate-limiting rule on `/v1/agents/run` and cap spend in your OpenRouter dashboard. Agents only draft content; publishing is not implemented.
+
 ## Worker checks
 ```bash
 cd cloudflare && npm ci && npm run typecheck && npm test
@@ -44,4 +55,4 @@ npx wrangler deploy
 ```
 
 ## Current scope
-The Android shell, mobile navigation, dashboard, Firebase SDK configuration and deployment scaffolding are present. Cloudflare currently exposes health, public configuration and agent catalogue metadata only. Live agent execution, AI provider integrations, content/media generation, campaign storage and social publishing are not yet implemented. No authentication or sign-in screens are included.
+The Android shell, mobile navigation, dashboard, Firebase SDK configuration and deployment scaffolding are present. Cloudflare exposes health, configuration, the agent catalogue and OpenRouter-backed agent runs (text drafts). Autonomous multi-step execution, content/media generation, campaign storage and social publishing are not yet implemented. No authentication or sign-in screens are included.

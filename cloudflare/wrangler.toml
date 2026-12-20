@@ -6,3 +6,9 @@ workers_dev = true
 [vars]
 FIREBASE_PROJECT_ID = "jp-rmda"
 ALLOWED_ORIGIN = "*"
+OPENROUTER_MODEL = "openrouter/auto"
+APP_URL = "https://rmd.app"
+
+# Secrets (never put these in this file):
+#   npx wrangler secret put OPENROUTER_API_KEY
+#   npx wrangler secret put RMD_CLIENT_KEY      # optional shared key; also pass -PrmdClientKey to the Android build
